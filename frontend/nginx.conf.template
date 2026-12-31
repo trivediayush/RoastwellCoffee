@@ -1,0 +1,53 @@
+server {
+    listen ${NGINX_PORT};
+    listen [::]:${NGINX_PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Security headers
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self';" always;
+
+    # Compression
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript image/svg+xml;
+
+    # Liveness probe endpoint
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Readiness probe endpoint
+    location = /readyz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ready\n";
+    }
+
+    # Runtime metadata served without cache
+    location = /runtime-info.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        return 200 '{"service":"solstice-frontend","industry":"specialty-coffee-retail","tier":1,"env":"${APP_ENV}","version":"${APP_VERSION}","port":${NGINX_PORT}}';
+    }
+
+    # Long-term cache for fingerprinted assets
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # SPA fallback routing
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
